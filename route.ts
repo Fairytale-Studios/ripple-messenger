@@ -4,14 +4,26 @@ const defaults=['General','Gaming','Music','Art & Design','Random']
 const reply=(data:any,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private,no-store'}})
 const fail=(error='Unavailable')=>reply({error},400)
 export async function GET(req:Request){
- const db=env.DB!,bucket=env.BUCKET!,user=await getChatGPTUser(),uid=user?.userId||''
+ const db=env.DB!,bucket=env.BUCKET!,user=await getChatGPTUser(),token=req.headers.get('cookie')?.match(/(?:^|; *)__Host-ripple=([a-f0-9]{64})(?:;|$)/)?.[1]
+ const uid=user?.userId||(token?'guest:'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token)))).map(x=>x.toString(16).padStart(2,'0')).join(''):'')
  const q=new URL(req.url).searchParams,room=q.get('room')||'General'
  const sql=(s:string,...values:any[])=>db.prepare(s).bind(...values)
  const post=req.method==='POST',op=q.get('op')
- if(post&&(!uid||req.headers.get('x-ripple')!=='1')){if(Number(req.headers.get('content-length'))<8192)await req.text();return fail('Sign in to continue')}
+ if(post&&op==='init'&&req.headers.get('x-ripple')==='1'){
+  await req.text()
+  const res=reply({ok:true})
+  if(!uid){
+   const key=Array.from(crypto.getRandomValues(new Uint8Array(32))).map(x=>x.toString(16).padStart(2,'0')).join('')
+   res.headers.append('Set-Cookie','__Host-ripple='+key+'; Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age=31536000')
+  }
+  return res
+ }
+ if(post&&(!uid||req.headers.get('x-ripple')!=='1')){if(Number(req.headers.get('content-length'))<8192)await req.text();return fail('Allow cookies for this site to chat as a guest.')}
  const self=uid?await sql('select handle from people where id=?',uid).first<string>('handle'):null
  if(post&&op==='join'){
-  const handle=String((await req.json() as any).handle).trim().toLowerCase()
+  const requested=String((await req.json() as any).handle||'').trim().toLowerCase()
+  if(self)return reply({handle:self})
+  const handle=requested||'guest_'+crypto.randomUUID().slice(0,8)
   if(!/^[a-z0-9_]{3,24}$/.test(handle))return fail('Use 3–24 letters, digits or underscores.')
   await sql('insert or ignore into people values(?,?)',uid,handle).run()
   return (await sql('select id from people where handle=?',handle).first('id'))===uid?reply({handle}):fail('That name is taken.')
@@ -33,7 +45,7 @@ export async function GET(req:Request){
   if(!(await sql('insert or ignore into rooms values(?,?,null,null)',id,name).run()).meta.changes)return fail('Room already exists.')
   return reply({id})
  }
- if(!defaults.includes(room)&&!await sql('select id from rooms where id=? and (a is null or a=? or b=?)',room,uid,uid).first())return fail('Room unavailable for this account.')
+ if(!defaults.includes(room)&&!await sql('select id from rooms where id=? and (a is null or a=? or b=?)',room,uid,uid).first())return fail('Room unavailable in this browser.')
  if(!post){
   const file=q.get('file')
   if(file){
@@ -55,7 +67,7 @@ export async function GET(req:Request){
   const before=Number(q.get('before'))||Number.MAX_SAFE_INTEGER
   const items=(await sql('select m.id,body,stamp,filename,file,size,gif,handle,(select r.file from messages r where r.id=m.gif and r.room=m.room) reaction from messages m join people p on p.id=m.author where room=? and m.id<? order by m.id desc limit 50',room,before).all()).results.reverse()
   const rooms=(await sql('select r.id,coalesce(p.handle,r.name) name,r.a is not null dm from rooms r left join people p on p.id=case when r.a=? then r.b else r.a end where r.a is null or r.a=? or r.b=? order by name',uid,uid,uid).all()).results
-  return reply({signed:!!uid,self,rooms,items})
+  return reply({signed:!!user,self,rooms,items})
  }
  const prefix=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(uid)))).join('-')+'/'+encodeURIComponent(room)+'/'
  const file=q.get('key')||''

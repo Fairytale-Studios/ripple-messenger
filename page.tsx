@@ -1,6 +1,6 @@
 'use client'
 import {useState,useEffect,useRef} from 'react'
-import {Globe2,Gamepad2,Music2,Palette,Shuffle,Plus,Search,Menu,Paperclip,Smile,Send,LockKeyhole,Link2,LogIn,X,Hash,MessageCircle,Download,Check,LogOut,MessagesSquare} from 'lucide-react'
+import {Globe2,Gamepad2,Music2,Palette,Shuffle,Plus,Search,Menu,Paperclip,Smile,Send,LockKeyhole,Link2,X,Hash,MessageCircle,Download,Check,LogOut,MessagesSquare} from 'lucide-react'
 const base=['General','Gaming','Music','Art & Design','Random'].map((name,i)=>({name,id:name,dm:false,Icon:[Globe2,Gamepad2,Music2,Palette,Shuffle][i]}))
 const prompts=['Say hello','What’s playing?','How’s it going?']
 const reactions=['👋','😀','😂','😍','🥹','🙌','🔥','❤️','👍','💯','🎉','✨','😎','😅','🤔','🐸','😭','🤣','🙏','👏','💀','👀','😴','🥳']
@@ -17,6 +17,22 @@ export default function Page(){
  const box=useRef<HTMLDivElement>(null),input=useRef<HTMLTextAreaElement>(null),upload=useRef<HTMLInputElement>(null),dialog=useRef<HTMLDialogElement>(null),current=useRef(room),seq=useRef(0)
  const active=all.find(x=>x.id===room)||{name:room.startsWith('dm-')?'Private chat':room,Icon:Hash,dm:room.startsWith('dm-')}
  const Icon=active.Icon||Hash
+ const [target,setTarget]=useState(''),[invite,setInvite]=useState('')
+ const pending=useRef('')
+ async function join(name=''){
+  await api('General','init',{})
+  const result=await api('General','join',{handle:name})
+  setMe(result.handle);await refresh()
+  return result.handle
+ }
+ async function direct(name=''){
+  try{
+   warn('')
+   const handle=me||await join()
+   setTarget(name);setInvite(location.origin+'/#@'+handle)
+   show('New message')
+  }catch(e:any){warn(e.message)}
+ }
  async function refresh(first=false,force=false){
   const id=current.current,n=++seq.current
   try{
@@ -37,18 +53,24 @@ export default function Page(){
   location.hash=encodeURIComponent(id);refresh(true)
  }
  useEffect(()=>{
-  const nav=()=>go(decodeURIComponent(location.hash.slice(1)||'General'))
+  const nav=()=>{
+   const hash=decodeURIComponent(location.hash.slice(1)||'General')
+   if(/^@[a-z0-9_]{3,24}$/i.test(hash)){
+    setTarget(hash.slice(1));refresh(true);show('Chat invitation')
+   }else go(hash)
+  }
   nav();window.addEventListener('hashchange',nav)
   const t=setInterval(()=>{if(!document.hidden)refresh()},4000)
   return()=>{clearInterval(t);window.removeEventListener('hashchange',nav)}
  },[])
  useEffect(()=>{if(modal)dialog.current?.showModal();else dialog.current?.close()},[modal])
- function allow(){if(!me){show(signed?'Choose a username':'Sign in');return false}return true}
+ function allow(next=''){if(!me){pending.current=next;show('Choose a username');return false}return true}
  async function send(){
-  if(busy||!allow()||(!text.trim()&&!gif&&!file))return
+  if(busy||(!text.trim()&&!gif&&!file))return
   status('Sending…');warn('')
   let extra:any={},parts:any[]=[]
   try{
+   if(!me)await join()
    if(file){
     extra=await api(room,'start',{})
     const step=Math.max(8*1024*1024,Math.ceil(file.size/9999))
@@ -69,28 +91,26 @@ export default function Page(){
   e.preventDefault()
   const name=e.target.elements.entry.value
   try{
-   if(modal==='Choose a username'){await api(room,'join',{handle:name});await refresh();show('')}
-   else {const d=await api(room,'new',{name,dm:modal==='New message'});go(d.id)}
+   if(modal==='Choose a username'){await join(name);show(pending.current)}
+   else {if(!me)await join();const d=await api(room,'new',{name,dm:modal!=='New room'});go(d.id)}
    warn('')
   }catch(e:any){warn(e.message)}
  }
  const shared=items.filter(m=>m.file&&/\.gif$/i.test(m.filename)&&m.size<20000000)
  const gifURL=(key:string)=>'/api/chat?'+new URLSearchParams({room,file:key,show:'1'})
- const login='/signin-with-chatgpt?return_to='+encodeURIComponent('/#'+encodeURIComponent(room))
  const visible=all.filter(x=>x.name.toLowerCase().includes(query.trim().toLowerCase()))
  function list(dm:boolean){return visible.filter(x=>!!x.dm===dm).map(r=>{
   const Mark=r.Icon||Hash
   return <button className={'room '+(r.id===room?'selected':'')} key={r.id} onClick={()=>go(r.id)}>{dm?<span className="avatar">{r.name[0]}</span>:<Mark size={20}/>}<span>{r.name}</span></button>
  })}
- const sign=<a className="primary" target="_top" href={login}><LogIn size={18}/>Sign in with ChatGPT</a>
  return <main>
  {mobile&&<button className="shade" aria-label="Close navigation" onClick={()=>menu(false)}/>}
  <aside className={mobile?'open':''}>
  <div className="brand"><MessagesSquare color="#245ef1" size={32}/>Ripple<button className="mobile" aria-label="Close" onClick={()=>menu(false)}><X/></button></div>
  <label className="find"><Search size={19}/><input placeholder="Search chats" value={query} onChange={e=>search(e.target.value)}/></label>
- <nav>{[false,true].map(dm=><section key={String(dm)}><h3>{dm?'Direct messages':'Public rooms'}<button aria-label={dm?'New message':'New room'} onClick={()=>allow()&&show(dm?'New message':'New room')}><Plus size={19}/></button></h3>
- {list(dm)}{!list(dm).length&&(query?<small>No matching chats</small>:<button className="start" onClick={()=>allow()&&show('New message')}><MessageCircle size={19}/>Start a conversation</button>)}</section>)}</nav>
- <footer><span className="avatar">{me?me[0]:'G'}</span><div><b>{me||'Guest'}</b><small>{me?'@'+me:'Browsing publicly'}</small></div>{signed&&me?<a href="/signout-with-chatgpt?return_to=/" aria-label="Sign out"><LogOut size={18}/></a>:<button onClick={allow}>{signed?'Set name':'Sign in'}</button>}</footer>
+ <nav>{[false,true].map(dm=><section key={String(dm)}><h3>{dm?'Direct messages':'Public rooms'}<button aria-label={dm?'New message':'New room'} onClick={()=>dm?direct():show('New room')}><Plus size={19}/></button></h3>
+ {list(dm)}{!list(dm).length&&(query?<small>No matching chats</small>:<button className="start" onClick={()=>direct()}><MessageCircle size={19}/>Start a conversation</button>)}</section>)}</nav>
+ <footer><span className="avatar">{me?me[0]:'G'}</span><div><b>{me||'Guest'}</b><small>{me?'@'+me:'Browsing publicly'}</small></div>{signed&&me?<a href="/signout-with-chatgpt?return_to=/" aria-label="Sign out"><LogOut size={18}/></a>:me?<button onClick={()=>direct()}>Invite</button>:<button onClick={()=>allow()}>Set name</button>}</footer>
  </aside>
  <article>
  <header><button aria-label="Chats" className="mobile" onClick={()=>menu(true)}><Menu/></button><span className="badge">{active.dm?<LockKeyhole/>:<Icon/>}</span><div><strong>{active.name}</strong><small>{active.dm?'Direct message':'Public room'}</small></div>
@@ -116,16 +136,26 @@ export default function Page(){
  {(file||gif>0)&&<button disabled={!!busy} className="file" onClick={()=>{pick(0);attach(null)}}>{file?file.name+' · '+bytes(file.size):<img width="80" src={gifURL(shared.find(m=>m.id===gif)?.file)} alt="Selected GIF"/>}<X size={16}/></button>}
  <div className="bar">
  <input hidden type="file" ref={upload} onChange={e=>{attach(e.target.files?.[0]||null);pick(0);e.target.value=''}}/>
- <button disabled={!!busy} aria-label="Attach file" onClick={()=>{if(allow()){upload.current!.accept='';upload.current!.click()}}}><Paperclip size={22}/></button>
+ <button disabled={!!busy} aria-label="Attach file" onClick={()=>{upload.current!.accept='';upload.current!.click()}}><Paperclip size={22}/></button>
  <textarea disabled={!!busy} ref={input} maxLength={4000} rows={1} placeholder={'Message '+(active.dm?'@':'#')+active.name} value={text} onChange={e=>write(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();send()}}}/>
  <button disabled={!!busy} aria-label="Choose GIF" onClick={()=>show('GIFs')}><b className="gif">GIF</b></button>
  <button disabled={!!busy} aria-label="Emoji" onClick={()=>show('Emoji')}><Smile size={22}/></button>
  <button className="send" aria-label="Send" disabled={!!busy||!ready} onClick={send}><Send size={20}/></button></div></div>
- <small>{busy||(active.dm?'Private to you and @'+active.name:me?'Posting publicly as @'+me:<>Reading as a guest. <button onClick={allow}>{signed?'Choose a username':'Sign in'} to send messages</button></>)}</small>
+ <small>{busy||(active.dm?'Private to you and @'+active.name+(signed?'':' · Saved in this browser'):me?'Posting publicly as @'+me:<>Chat as a guest or <button onClick={()=>allow()}>choose a username</button></>)}</small>
  </div>
  </article>
  <dialog ref={dialog} onCancel={()=>show('')}><h2>{modal}<button aria-label="Close" onClick={()=>show('')}><X/></button></h2>
- {modal==='Room link'?<input readOnly value={location.href} onFocus={e=>e.target.select()}/>:modal==='Sign in'?<><p>Sign in to send messages, share files and start private chats. Only your chosen username will appear in chats.</p>{sign}</>:modal==='GIFs'?<><p>Share a GIF from your device or reuse one from this conversation.</p><button className="primary" onClick={()=>{if(allow()){show('');upload.current!.accept='image/gif';upload.current!.click()}}}>Choose a GIF</button><div className="gifs">{shared.map(m=><button key={m.id} onClick={()=>{pick(m.id);attach(null);show('')}}><img alt={m.filename} src={gifURL(m.file)}/></button>)}</div></>:modal==='Emoji'?<div className="emojis">{reactions.map(x=><button key={x} onClick={()=>{write(text+x);show('');input.current?.focus()}}>{x}</button>)}</div>:<form key={modal} onSubmit={submit}><p>{modal==='New room'?'Everyone can read this room and its files.':modal==='New message'?'Enter a Ripple username to start a private chat.':'Your permanent public name. Use 3–24 letters, numbers or underscores.'}</p><input required name="entry" placeholder={modal==='New room'?'Room name':'Username'}/><button className="primary">Continue</button></form>}
+ {modal==='Room link'?<input readOnly value={location.href} onFocus={e=>e.target.select()}/>:modal==='GIFs'?<><p>Share a GIF from your device or reuse one from this conversation.</p><button className="primary" onClick={()=>{show('');upload.current!.accept='image/gif';upload.current!.click()}}>Choose a GIF</button><div className="gifs">{shared.map(m=><button key={m.id} onClick={()=>{pick(m.id);attach(null);show('')}}><img alt={m.filename} src={gifURL(m.file)}/></button>)}</div></>:modal==='Emoji'?<div className="emojis">{reactions.map(x=><button key={x} onClick={()=>{write(text+x);show('');input.current?.focus()}}>{x}</button>)}</div>:<form key={modal} onSubmit={submit}>
+ {modal==='New message'&&<><p>Share this link so someone can message you directly. Anyone with the link can start their own chat with you.</p>
+ <input aria-label="Your chat link" readOnly onFocus={e=>e.target.select()} value={invite}/>
+ <button className="primary" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(invite);copy(true);setTimeout(()=>copy(false),1800)}catch{warn('Select and copy the link above.')}}}>{copied?'Copied':'Copy chat link'}</button>
+ <hr/></>}
+ <p>{modal==='New room'?'Everyone can read this room and its files.':modal==='New message'?'Or enter someone’s Ripple username.':modal==='Chat invitation'?'Start a private conversation with @'+target+'?':'Pick a name using 3–24 letters, numbers or underscores.'}</p>
+ {modal!=='Chat invitation'&&<input required name="entry" placeholder={modal==='New room'?'Room name':'Username'}/>}
+ {modal==='Chat invitation'&&<input name="entry" type="hidden" value={target}/>}
+ <button className={modal==='New message'?'secondary':'primary'}>{modal==='New message'||modal==='Chat invitation'?'Start chat':'Continue'}</button>
+ {!signed&&<small className="notice">Guest chats stay linked to this browser. Clearing cookies removes your access.</small>}
+ </form>}
  {error&&<p role="alert">{error}</p>}</dialog>
  </main>
 }

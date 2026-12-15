@@ -8,7 +8,7 @@ Use Node 24 and npm. Run npm ci and npm run build. Apply the database migration 
 
     node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_cute_nico_minoru.sql
 
-Run npm start for a local guest preview. Hosted sign-in requires Sites. Never expose the local development server publicly. It trusts the identity headers supplied by the Sites gateway.
+Run npm start for a local guest preview. Guests can send messages without signing in. A random HttpOnly cookie grants access in that browser. Clearing it loses guest access. Share a personal link to let others start separate private chats. Existing signed-in identities still use Sites. Never expose the local development server publicly. It trusts the identity headers supplied by the Sites gateway.
 
 ## Hosting
 
