@@ -20,6 +20,12 @@ export async function GET(req:Request){
  }
  if(post&&(!uid||req.headers.get('x-ripple')!=='1')){if(Number(req.headers.get('content-length'))<8192)await req.text();return fail('Allow cookies for this site to chat as a guest.')}
  const self=uid?await sql('select handle from people where id=?',uid).first<string>('handle'):null
+ if(post&&op==='rename'&&self){
+  const handle=String((await req.json() as any).handle||'').trim().toLowerCase()
+  if(!/^[a-z0-9_]{3,24}$/.test(handle))return fail('Use 3–24 letters, digits or underscores.')
+  const result=await sql('update or ignore people set handle=? where id=?',handle,uid).run()
+  return result.meta.changes?reply({handle}):fail('That name is taken.')
+ }
  if(post&&op==='join'){
   const requested=String((await req.json() as any).handle||'').trim().toLowerCase()
   if(self)return reply({handle:self})

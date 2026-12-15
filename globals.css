@@ -5,3 +5,5 @@
 body{color:#18181b}aside{background:#fafafa;border-color:#e6e6e6}.brand{letter-spacing:-1px}.find,.share,.prompts button,dialog input,.composer,header,footer{border-color:#e4e4e7;box-shadow:none}.room,.bar{color:#414145}.room svg,.start,h3,time,small,.welcome p,dialog p,.find{color:#66666c}.avatar,.badge{background:#ededee;color:#323236}.selected,.selected svg,.selected:hover{background:#eaf1ff;color:#1c56dd}.intro{width:76px;height:76px;display:grid;place-items:center;margin:0 auto 22px;border-radius:24px;background:#eff5ff;color:#245ef1}.gifs{margin-top:16px}.welcome h1{font-size:clamp(26px,3vw,32px);letter-spacing:-1px}.prompts button{border-radius:24px}.composer{border-color:#d4d4d8}.brand svg{stroke-width:2.3}.msg,.older{flex-shrink:0}
 
 .secondary{border:1px solid #ccc;width:100%;padding:10px;margin-top:12px}.notice{margin-top:16px}hr{margin:22px 0;border:0;border-top:1px solid #ddd}dialog input[readonly]{font-size:14px;color:#2654bf}
+
+footer button{white-space:nowrap;flex-shrink:0;padding:6px}.change{color:#2056df;font-weight:600;margin-top:12px}footer div{min-width:0}footer b,footer small{display:block;overflow:hidden;text-overflow:ellipsis}

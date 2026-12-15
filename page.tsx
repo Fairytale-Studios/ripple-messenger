@@ -91,7 +91,10 @@ export default function Page(){
   e.preventDefault()
   const name=e.target.elements.entry.value
   try{
-   if(modal==='Choose a username'){await join(name);show(pending.current)}
+   if(modal==='Change username'){
+    const d=await api(room,'rename',{handle:name})
+    setMe(d.handle);setInvite(location.origin+'/#@'+d.handle);await refresh();show(pending.current);pending.current=''
+   }else if(modal==='Choose a username'){await join(name);show(pending.current)}
    else {if(!me)await join();const d=await api(room,'new',{name,dm:modal!=='New room'});go(d.id)}
    warn('')
   }catch(e:any){warn(e.message)}
@@ -110,7 +113,7 @@ export default function Page(){
  <label className="find"><Search size={19}/><input placeholder="Search chats" value={query} onChange={e=>search(e.target.value)}/></label>
  <nav>{[false,true].map(dm=><section key={String(dm)}><h3>{dm?'Direct messages':'Public rooms'}<button aria-label={dm?'New message':'New room'} onClick={()=>dm?direct():show('New room')}><Plus size={19}/></button></h3>
  {list(dm)}{!list(dm).length&&(query?<small>No matching chats</small>:<button className="start" onClick={()=>direct()}><MessageCircle size={19}/>Start a conversation</button>)}</section>)}</nav>
- <footer><span className="avatar">{me?me[0]:'G'}</span><div><b>{me||'Guest'}</b><small>{me?'@'+me:'Browsing publicly'}</small></div>{signed&&me?<a href="/signout-with-chatgpt?return_to=/" aria-label="Sign out"><LogOut size={18}/></a>:me?<button onClick={()=>direct()}>Invite</button>:<button onClick={()=>allow()}>Set name</button>}</footer>
+ <footer><span className="avatar">{me?me[0]:'G'}</span><div><b>{me||'Guest'}</b><small>{me?'@'+me:'Browsing publicly'}</small></div><button onClick={()=>{pending.current='';warn('');show(me?'Change username':'Choose a username')}}>{me?'Edit name':'Set name'}</button>{signed&&me&&<a href="/signout-with-chatgpt?return_to=/" aria-label="Sign out"><LogOut size={18}/></a>}</footer>
  </aside>
  <article>
  <header><button aria-label="Chats" className="mobile" onClick={()=>menu(true)}><Menu/></button><span className="badge">{active.dm?<LockKeyhole/>:<Icon/>}</span><div><strong>{active.name}</strong><small>{active.dm?'Direct message':'Public room'}</small></div>
@@ -147,13 +150,14 @@ export default function Page(){
  <dialog ref={dialog} onCancel={()=>show('')}><h2>{modal}<button aria-label="Close" onClick={()=>show('')}><X/></button></h2>
  {modal==='Room link'?<input readOnly value={location.href} onFocus={e=>e.target.select()}/>:modal==='GIFs'?<><p>Share a GIF from your device or reuse one from this conversation.</p><button className="primary" onClick={()=>{show('');upload.current!.accept='image/gif';upload.current!.click()}}>Choose a GIF</button><div className="gifs">{shared.map(m=><button key={m.id} onClick={()=>{pick(m.id);attach(null);show('')}}><img alt={m.filename} src={gifURL(m.file)}/></button>)}</div></>:modal==='Emoji'?<div className="emojis">{reactions.map(x=><button key={x} onClick={()=>{write(text+x);show('');input.current?.focus()}}>{x}</button>)}</div>:<form key={modal} onSubmit={submit}>
  {modal==='New message'&&<><p>Share this link so someone can message you directly. Anyone with the link can start their own chat with you.</p>
- <input aria-label="Your chat link" readOnly onFocus={e=>e.target.select()} value={invite}/>
+ <button className="change" type="button" onClick={()=>{pending.current='New message';warn('');show('Change username')}}>Change username</button>
+ <input aria-label="Your chat link"  readOnly onFocus={e=>e.target.select()} value={invite}/>
  <button className="primary" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(invite);copy(true);setTimeout(()=>copy(false),1800)}catch{warn('Select and copy the link above.')}}}>{copied?'Copied':'Copy chat link'}</button>
  <hr/></>}
- <p>{modal==='New room'?'Everyone can read this room and its files.':modal==='New message'?'Or enter someone’s Ripple username.':modal==='Chat invitation'?'Start a private conversation with @'+target+'?':'Pick a name using 3–24 letters, numbers or underscores.'}</p>
- {modal!=='Chat invitation'&&<input required name="entry" placeholder={modal==='New room'?'Room name':'Username'}/>}
+ <p>{modal==='New room'?'Everyone can read this room and its files.':modal==='New message'?'Or enter someone’s Ripple username.':modal==='Chat invitation'?'Start a private conversation with @'+target+'?':modal==='Change username'?'Use 3–24 letters, numbers or underscores. Your chats stay here. Share your new link after changing names. Your old name can be claimed by someone else.':'Pick a name using 3–24 letters, numbers or underscores.'}</p>
+ {modal!=='Chat invitation'&&<input required name="entry" defaultValue={modal==='Change username'?me:''} placeholder={modal==='New room'?'Room name':'Username'}/>}
  {modal==='Chat invitation'&&<input name="entry" type="hidden" value={target}/>}
- <button className={modal==='New message'?'secondary':'primary'}>{modal==='New message'||modal==='Chat invitation'?'Start chat':'Continue'}</button>
+ <button className={modal==='New message'?'secondary':'primary'}>{modal==='New message'||modal==='Chat invitation'?'Start chat':modal==='Change username'?'Save name':'Continue'}</button>
  {!signed&&<small className="notice">Guest chats stay linked to this browser. Clearing cookies removes your access.</small>}
  </form>}
  {error&&<p role="alert">{error}</p>}</dialog>
